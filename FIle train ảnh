@@ -1,0 +1,315 @@
+import os
+dataset_path = "/content/drive/MyDrive/Bánh"
+print(os.listdir(dataset_path))
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+train_dir = ""
+img_wight, img_height = 128,128
+train_datagen = ImageDataGenerator(rescale=1.0/255,
+                                   rotation_range=30,
+                                   width_shift_range=0.2,
+                                   height_shift_range=0.2,
+                                   shear_range=0.2,
+                                   zoom_range=0.2,
+                                   horizontal_flip=True,
+                                   fill_mode='nearest')
+train_dir = dataset_path
+train_generator = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(img_wight,img_height),
+    class_mode='categorical'
+)
+from keras.models import Sequential
+from keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout
+
+base_model = Sequential([
+
+    Conv2D(32, (3, 3), activation='relu', input_shape=(128, 128, 3)),
+    MaxPooling2D((2, 2)),
+
+    Conv2D(64, (3, 3), activation='relu'),
+    MaxPooling2D((2, 2)),
+
+    Conv2D(128, (3, 3), activation='relu'),
+    MaxPooling2D((2, 2)),
+
+    Conv2D(128, (3, 3), activation='relu'),
+    MaxPooling2D((2, 2)),
+
+    Flatten()
+])
+
+base_model.summary()
+base_model.trainable = False
+from keras.models import Sequential
+from keras.layers import Dense
+from keras.layers import Dropout
+from keras.layers import GlobalAveragePooling2D
+model = Sequential([
+    base_model,
+    Dense(10,activation='softmax')
+])
+model.compile(
+    optimizer='adam',
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+model.compile(
+    optimizer='adam',
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+history = model.fit(train_generator,epochs=10)
+import numpy as np
+import matplotlib.pyplot as plt
+from keras.preprocessing import image
+
+# Define img_wight and img_height, assuming they are 128 as per previous cells
+img_wight, img_height = 128, 128
+
+img = image.load_img('/content/Screenshot 2026-06-19 234923.png', target_size=(img_wight, img_height))
+plt.imshow(img)
+plt.show()
+img_array=image.img_to_array(img)
+img_array=np.expand_dims(img_array, axis=0)
+img_array = img_array/255
+prediction = model.predict(img_array)
+class_name = list(train_generator.class_indices.keys())
+print(f"Bánh đó là: {class_name[np.argmax(prediction)]}")
+model.save('/content/mo_hinh_banh.h5')
+
+# Lưu danh sách tên bánh vào thư mục gốc của Colab
+np.save('/content/classes.npy', class_name)
+
+print("Đã lưu thành công 2 file vào thư mục gốc!")
+import os
+import numpy as np
+
+# Đường dẫn đến thư mục Bánh trên Drive của bạn
+dataset_path = "/content/drive/MyDrive/Bánh"
+
+if os.path.exists(dataset_path):
+    # Tự động lấy tên tất cả các thư mục con (chính là tên 10 loại bánh của bạn)
+    class_names = sorted([d for d in os.listdir(dataset_path) if os.path.isdir(os.path.join(dataset_path, d))])
+
+    # Lưu lại thành file classes.npy
+    np.save('/content/classes.npy', class_names)
+
+    print(" Đã quét xong! Danh sách 10 bánh theo đúng của bạn là:")
+    print(class_names)
+else:
+    print("❌ Không tìm thấy thư mục Bánh trên Drive. Bạn nhớ kết nối Drive (Mount Drive) trước nhé!")
+
+
+!pip install -q git+https://github.com/facebookresearch/segment-anything.git
+!pip install -q opencv-python matplotlib pillow requests
+!wget -q https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth -O sam_vit_b.pth
+
+
+from google.colab import drive
+drive.mount('/content/drive')
+from google.colab import drive
+drive.mount('/content/drive')
+import tensorflow as tf
+import numpy as np
+
+DATASET_DIR = '/content'
+
+keras_model = tf.keras.models.load_model(DATASET_DIR + '/mo_hinh_banh.h5')
+CLASS_NAMES = np.load(DATASET_DIR + '/classes.npy', allow_pickle=True)
+
+INPUT_H, INPUT_W = keras_model.input_shape[1], keras_model.input_shape[2]
+print('Model cần input size:', INPUT_H, 'x', INPUT_W)
+print('Các loại bánh:', list(CLASS_NAMES))
+from segment_anything import sam_model_registry, SamAutomaticMaskGenerator
+import cv2
+import torch
+
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
+sam = sam_model_registry['vit_b'](checkpoint='/content/sam_vit_b.pth')
+sam.to(device=device)
+
+mask_generator = SamAutomaticMaskGenerator(
+    model=sam,
+    points_per_side=32,
+    pred_iou_thresh=0.88,
+    stability_score_thresh=0.90,
+    crop_n_layers=1,
+    crop_n_points_downscale_factor=2,
+    min_mask_region_area=1000
+)
+print('Đã load SAM xong, device:', device)
+import requests
+from PIL import Image
+from io import BytesIO
+
+def tai_anh_tu_link(url, save_path='/content/khay_banh_test.jpg'):
+    resp = requests.get(url, timeout=20)
+    img = Image.open(BytesIO(resp.content)).convert('RGB')
+    img.save(save_path)
+    return save_path
+
+def tinh_iou(boxA, boxB):
+    xA, yA, wA, hA = boxA
+    xB, yB, wB, hB = boxB
+    x1, y1 = max(xA, xB), max(yA, yB)
+    x2, y2 = min(xA+wA, xB+wB), min(yA+hA, yB+hB)
+    inter_w, inter_h = max(0, x2-x1), max(0, y2-y1)
+    inter_area = inter_w * inter_h
+    union = wA*hA + wB*hB - inter_area
+    return inter_area / union if union > 0 else 0
+
+def ty_le_chua(boxA, boxB):
+    
+    xA, yA, wA, hA = boxA
+    xB, yB, wB, hB = boxB
+    x1, y1 = max(xA, xB), max(yA, yB)
+    x2, y2 = min(xA+wA, xB+wB), min(yA+hA, yB+hB)
+    inter_w, inter_h = max(0, x2-x1), max(0, y2-y1)
+    inter_area = inter_w * inter_h
+    areaA = wA * hA
+    return inter_area / areaA if areaA > 0 else 0
+
+def loc_khung_trung(masks, iou_thresh=0.4, containment_thresh=0.7):
+    sorted_masks = sorted(masks, key=lambda m: m['area'], reverse=True)
+    keep = []
+    for m in sorted_masks:
+        box = m['bbox']
+        trung_lap = False
+        for k in keep:
+            if tinh_iou(box, k['bbox']) >= iou_thresh:
+                trung_lap = True
+                break
+            if ty_le_chua(box, k['bbox']) >= containment_thresh:
+                trung_lap = True
+                break
+        if not trung_lap:
+            keep.append(m)
+    return keep
+
+
+def lam_mo_nen(crop_rgb, mask, blur_ksize=31):
+    
+    if blur_ksize % 2 == 0:
+        blur_ksize += 1
+    blurred = cv2.GaussianBlur(crop_rgb, (blur_ksize, blur_ksize), 0)
+    mask_3ch = np.repeat(mask[:, :, None], 3, axis=2)
+    return np.where(mask_3ch, crop_rgb, blurred).astype(np.uint8)
+
+
+def segment_banh(image_path, min_area_ratio=0.015, max_area_ratio=0.45,
+                  iou_thresh=0.4, containment_thresh=0.7,
+                  pad_ratio=0.08, lam_mo_nen_xung_quanh=True):
+    image_bgr = cv2.imread(image_path)
+    image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+    h_img, w_img = image_rgb.shape[:2]
+    img_area = h_img * w_img
+
+    masks = mask_generator.generate(image_rgb)
+
+    filtered = [m for m in masks if min_area_ratio <= m['area']/img_area <= max_area_ratio]
+    filtered = loc_khung_trung(filtered, iou_thresh=iou_thresh, containment_thresh=containment_thresh)
+
+    crops, boxes = [], []
+    for m in filtered:
+        x, y, w, h = map(int, m['bbox'])
+
+        pad_w, pad_h = int(w * pad_ratio), int(h * pad_ratio)
+        x0, y0 = max(0, x - pad_w), max(0, y - pad_h)
+        x1, y1 = min(w_img, x + w + pad_w), min(h_img, y + h + pad_h)
+
+        crop = image_rgb[y0:y1, x0:x1].copy()
+
+        if lam_mo_nen_xung_quanh:
+            mask_full = m['segmentation']
+            mask_crop = mask_full[y0:y1, x0:x1]
+            crop = lam_mo_nen(crop, mask_crop)
+
+        crops.append(crop)
+        boxes.append((x0, y0, x1 - x0, y1 - y0))
+
+    return image_rgb, crops, boxes
+import matplotlib.pyplot as plt
+
+
+def letterbox_resize(img_rgb, target_w, target_h, pad_color=(255, 255, 255)):
+    
+    h, w = img_rgb.shape[:2]
+    scale = min(target_w / w, target_h / h)
+    new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
+    resized = cv2.resize(img_rgb, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    canvas = np.full((target_h, target_w, 3), pad_color, dtype=np.uint8)
+    top, left = (target_h - new_h) // 2, (target_w - new_w) // 2
+    canvas[top:top + new_h, left:left + new_w] = resized
+    return canvas
+
+
+def _predict(img_rgb):
+    img = letterbox_resize(img_rgb, INPUT_W, INPUT_H)
+    img = img.astype('float32')
+    img = tf.keras.applications.mobilenet_v2.preprocess_input(img)
+    img = np.expand_dims(img, axis=0)
+    return keras_model.predict(img, verbose=0)[0]
+
+
+def classify_crop(crop_rgb, tta=True):
+    
+    if tta:
+        bright = np.clip(crop_rgb.astype(np.float32) * 1.15, 0, 255).astype(np.uint8)
+        dark = np.clip(crop_rgb.astype(np.float32) * 0.85, 0, 255).astype(np.uint8)
+        variants = [crop_rgb, cv2.flip(crop_rgb, 1), bright, dark]
+        all_preds = np.array([_predict(v) for v in variants])
+        preds = all_preds.mean(axis=0)
+    else:
+        preds = _predict(crop_rgb)
+
+    order = np.argsort(preds)[::-1]
+    top2 = [(CLASS_NAMES[i], float(preds[i])) for i in order[:2]]
+    return top2[0][0], top2[0][1], top2
+
+
+def nhan_dien_banh(image_path, conf_threshold=0.5, margin_threshold=0.15,
+                    tta=True, show=True):
+    image_rgb, crops, boxes = segment_banh(image_path)
+
+    results = []
+    for crop, box in zip(crops, boxes):
+        class_name, conf, top2 = classify_crop(crop, tta=tta)
+        if conf < conf_threshold:
+            continue
+        margin = top2[0][1] - top2[1][1] if len(top2) > 1 else conf
+        results.append({
+            'class_name': class_name,
+            'confidence': conf,
+            'box': box,
+            'crop': crop,
+            'top2': top2,
+            'uncertain': margin < margin_threshold,
+        })
+
+    print(f'Phát hiện {len(results)} bánh:')
+    for i, r in enumerate(results, 1):
+        canh_bao = '  ⚠️ (gần giống nhiều loại, nên kiểm tra lại)' if r['uncertain'] else ''
+        print(f"  Bánh {i}: {r['class_name']}  (độ tin cậy: {r['confidence']*100:.1f}%){canh_bao}")
+
+    if show and results:
+        n = len(results)
+        cols = 4
+        rows = (n + cols - 1) // cols
+        fig, axes = plt.subplots(rows, cols, figsize=(4*cols, 4*rows))
+        axes = axes.flatten() if n > 1 else [axes]
+        for i, r in enumerate(results):
+            axes[i].imshow(r['crop'])
+            tag = ' ⚠️' if r['uncertain'] else ''
+            axes[i].set_title(f"Bánh {i+1}\n{r['class_name']} ({r['confidence']*100:.1f}%){tag}", fontsize=11)
+            axes[i].axis('off')
+        for j in range(len(results), len(axes)):
+            axes[j].axis('off')
+        plt.tight_layout()
+        plt.show()
+
+    return results
+link_anh = "/content/z7959245203923_c7a231a0002a95b16e47c83217362cab.jpg"
+test_image_path = link_anh
+results = nhan_dien_banh(test_image_path, conf_threshold=0.5, margin_threshold=0.15, tta=True)
+
+
