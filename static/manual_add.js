@@ -1,11 +1,4 @@
-// ============================================================
-// manual_add.js — Trang riêng để thêm bánh thủ công vào đơn hàng.
-//
-// Cách hoạt động: danh sách bánh thêm thủ công được lưu tạm vào
-// localStorage (key "manualAddQueue"). Khi quay lại trang chính
-// (index.html), script.js sẽ đọc danh sách này, gộp vào đơn hàng
-// đang mở, rồi xoá khỏi localStorage.
-// ============================================================
+
 
 const MENU = window.MENU_DATA || [];
 const STORAGE_KEY = "manualAddQueue";
@@ -38,7 +31,7 @@ function saveQueue(queue) {
 
 let queue = loadQueue();
 
-// ── Render lưới chọn bánh ─────────────────────────────────
+
 function renderMenuGrid() {
   manualPageGrid.innerHTML = "";
   MENU.forEach((item) => {
@@ -57,10 +50,9 @@ function renderMenuGrid() {
   });
 }
 
-// ── Thêm vào giỏ tạm ──────────────────────────────────────
+
 function addToQueue(item) {
-  // Nếu loại bánh này đã có trong giỏ tạm, chỉ tăng số lượng thay vì
-  // tạo thêm dòng mới — gọn hơn khi thêm cùng 1 loại nhiều lần.
+ 
   const existing = queue.find((q) => q.id === item.id);
   if (existing) {
     existing.qty += 1;
@@ -96,7 +88,7 @@ function removeFromQueue(detectionId) {
   renderCart();
 }
 
-// ── Render giỏ tạm bên phải ───────────────────────────────
+
 function renderCart() {
   manualCartList.innerHTML = "";
 
@@ -128,6 +120,6 @@ function renderCart() {
   });
 }
 
-// ── Init ─────────────────────────────────────────────────
+
 renderMenuGrid();
 renderCart();
